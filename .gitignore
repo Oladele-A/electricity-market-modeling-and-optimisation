@@ -1,2 +1,10 @@
 trials.ipynb
-.ipynb_checkpoints
+loader.ipynb
+trial.py
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
