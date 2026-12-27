@@ -69,7 +69,7 @@ def create_binary_variable(index_set:pyo.Set):
 def build_model():
     set_demand_bid_price()
     hour = get_hour()
-    demand = system_demand.loc[hour]
+    demand = system_demand.loc[hour].item()
 
     model = pyo.ConcreteModel()
 
@@ -113,7 +113,55 @@ def build_model():
     model.social_welfare = pyo.Objective(rule=objective_rule, sense=pyo.maximize)
 
 
-    
+    # Define the constraints rule
+    def consumption_rule(model, i):
+        return model.load_consumption[i] <= demand * model.system_load_share[i]/100
+
+    def wind_production_rule(model, i):
+        return model.wind_production[i] <= model.wind_capacity[i] * model.wind_availability[i]
+
+    def plant_upper_limit_rule(model,i):
+        return model.plant_production[i] <= model.plant_max_power[i] * model.plant_commitment[i]
+
+    def plant_lower_limit_rule(model,i):
+        return model.plant_production[i] >= model.plant_min_power[i] * model.plant_commitment[i]
+
+    def plant_startup_transition_rule(model,i):
+        # Force startup variable to 1 whenever a plant transitions from offline to online
+        return model.plant_startup[i] >= model.plant_commitment[i] - model.plant_initial_status[i]
+
+    def plant_startup_initial_status_rule(model,i):
+        # Ensure that a plant that was initially online cannot incur a startup cost
+        return model.plant_startup[i] <= 1 - model.plant_initial_status[i]
+
+    def plant_startup_commitment_rule(model,i):
+        # Ensure that a plant cannot have a startup event if it is not committed during the hour
+        return model.plant_startup[i] <= model.plant_commitment[i]
+
+    def plant_ramp_up_rule(model,i):
+        return model.plant_production[i] - model.plant_initial_power[i] <= model.plant_ramp_up_rate[i]
+
+    def plant_ramp_down_rule(model,i):
+        return model.plant_initial_power[i] - model.plant_production[i] <= model.plant_ramp_down_rate[i]
+
+    def power_balance_rule(model):
+        demand = sum(model.load_consumption[i] for i in model.loads)
+        plant_production = pyo.summation(model.plant_production)
+        wind_production = pyo.summation(model.wind_production)
+
+        return (demand-plant_production-wind_production) == 0
+
+    # Add the constraints to the model
+    model.load_constraint = pyo.Constraint(model.loads, rule=consumption_rule)
+    model.wind_production_constraint = pyo.Constraint(model.wind_farms, rule=wind_production_rule)
+    model.plant_max_production_constraint = pyo.Constraint(model.plants, rule=plant_upper_limit_rule)
+    model.plant_min_production_constraint = pyo.Constraint(model.plants, rule=plant_lower_limit_rule)
+    model.plant_ramp_up_constraint = pyo.Constraint(model.plants, rule=plant_ramp_up_rule)
+    model.plant_ramp_down_constraint = pyo.Constraint(model.plants, rule=plant_ramp_down_rule)
+    model.plant_startup_transition_constraint = pyo.Constraint(model.plants, rule=plant_startup_transition_rule)
+    model.plant_startup_initial_status_constraint = pyo.Constraint(model.plants, rule=plant_startup_initial_status_rule)
+    model.plant_startup_commitment_constraint = pyo.Constraint(model.plants, rule=plant_startup_commitment_rule)
+    model.power_balance_constraint = pyo.Constraint(rule=power_balance_rule)
     
     return model
 
