@@ -4,6 +4,7 @@ from IPython.display import display
 
 import pyomo.environ as pyo
 from pyomo.environ import SolverFactory
+from pyomo.opt import TerminationCondition
 
 from Scripts.data_loader import load_data
 
@@ -165,3 +166,13 @@ def build_model():
     
     return model
 
+def solve_model(model, solver_name="cplex_direct"):
+    solver = SolverFactory(solver_name)
+    results = solver.solve(model)
+
+    if results.solver.termination_condition == TerminationCondition.optimal:
+        print("Optimal solution found")
+    else:
+        print(f"Termination condition: {results.solver.termination_condition}")
+
+    return results
