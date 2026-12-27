@@ -66,26 +66,10 @@ def create_real_variable(index_set:pyo.Set):
 def create_binary_variable(index_set:pyo.Set):
     return pyo.Var(index_set, domain=pyo.Binary)
 
-def objective_rule(bid_price, load_consumption,
-                   day_ahead_offer_price, plant_production,
-                   startup_cost, plant_startup,
-                   production_cost, wind_production
-                   ):
-    
-    demand_payment = pyo.sum_product(bid_price, load_consumption)
-
-    plant_power_cost = pyo.sum_product(day_ahead_offer_price, plant_production)
-
-    plant_startup_cost = pyo.sum_product(startup_cost, plant_startup)
-
-    wind_power_cost = pyo.sum_product(production_cost, wind_production)
-    
-
-    return demand_payment - plant_power_cost - plant_startup_cost - wind_power_cost
-
 def build_model():
     set_demand_bid_price()
     hour = get_hour()
+    demand = system_demand.loc[hour]
 
     model = pyo.ConcreteModel()
 
@@ -112,15 +96,24 @@ def build_model():
     model.plant_startup = create_binary_variable(model.plants)
 
     # Define the objective function
-    model.social_welfare = pyo.Objective(
-        rule=objective_rule(
-            model.bid_price, model.load_consumption,
-            model.day_ahead_offer_price, model.plant_production,
-            model.startup_cost, model.plant_startup,
-            model.production_cost, model.wind_production
-        ),
-        sense=pyo.maximize
-    )
 
+    def objective_rule(model):
+    
+        demand_utility = pyo.sum_product(model.bid_price, model.load_consumption)
+
+        plant_power_cost = pyo.sum_product(model.plant_day_ahead_offer_price, model.plant_production)
+
+        plant_startup_cost = pyo.sum_product(model.plant_startup_cost, model.plant_startup)
+
+        wind_power_cost = pyo.sum_product(model.wind_production_cost, model.wind_production)
+    
+
+        return demand_utility - plant_power_cost - plant_startup_cost - wind_power_cost
+
+    model.social_welfare = pyo.Objective(rule=objective_rule, sense=pyo.maximize)
+
+
+    
+    
     return model
 
