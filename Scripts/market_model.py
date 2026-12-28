@@ -4,6 +4,7 @@ from IPython.display import display
 
 import pyomo.environ as pyo
 from pyomo.environ import SolverFactory
+from pyomo.environ import Suffix
 from pyomo.opt import TerminationCondition
 
 from Scripts.data_loader import load_data
@@ -168,12 +169,13 @@ def build_model():
     
     return model
 
-def solve_model(model, solver_name="cplex_direct"):
+def solve_model(model, solver_name="cplex_direct", verbose=True):
     solver = SolverFactory(solver_name)
     results = solver.solve(model)
 
     if results.solver.termination_condition == TerminationCondition.optimal:
-        print("Optimal solution found")
+        if verbose:
+            print("Optimal solution found")
     else:
         print(f"Termination condition: {results.solver.termination_condition}")
 
@@ -249,3 +251,23 @@ def extract_load_results(model):
     })
 
     return cleared_demand
+
+def fix_binary_variable(model:pyo.ConcreteModel):
+    cloned_model = model.clone()
+
+    for plant in cloned_model.plants:
+        cloned_model.plant_commitment[plant].fix(round(model.plant_commitment[plant].value))
+        cloned_model.plant_startup[plant].fix(round(model.plant_startup[plant].value))
+
+    return cloned_model
+
+def get_dual(model):
+    lp_model = fix_binary_variable(model)
+
+    lp_model.dual = pyo.Suffix(direction=Suffix.IMPORT)
+    pyo.TransformationFactory('core.relax_integer_vars').apply_to(lp_model)
+    solve_model(lp_model, verbose=False)
+
+    dual_price = lp_model.dual[lp_model.power_balance_constraint]
+
+    return dual_price
