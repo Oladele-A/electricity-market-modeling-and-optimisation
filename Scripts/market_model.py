@@ -67,9 +67,11 @@ def create_real_variable(index_set:pyo.Set):
 def create_binary_variable(index_set:pyo.Set):
     return pyo.Var(index_set, domain=pyo.Binary)
 
+hour = get_hour()
+
 def build_model():
     set_demand_bid_price()
-    hour = get_hour()
+
     demand = system_demand.loc[hour].item()
 
     model = pyo.ConcreteModel()
@@ -176,3 +178,74 @@ def solve_model(model, solver_name="cplex_direct"):
         print(f"Termination condition: {results.solver.termination_condition}")
 
     return results
+
+def evaluate_results(model):
+    display(f"Social Welfare is: {model.social_welfare():.2f}")
+
+    # The following dictionaries can be returned and used to create a df.
+    # Then, the df can be used to evaluate the models result.
+    # Conversely, use the shorter get_values() or extract_values() method in pyomo
+
+    wind_supply = {
+        i:model.wind_production[i]()
+        for i in model.wind_farms
+    }
+   
+    plant_supply = {
+        i:model.plant_production[i]()
+        for i in model.plants
+    }
+
+    demand = system_demand.loc[hour].item()
+
+    load_demand = {
+        i:demand*model.system_load_share[i]/100
+        for i in model.loads
+    }
+
+    cleared_demand = {
+        i:model.load_consumption[i]()
+        for i in model.loads
+    }
+
+    # return {
+    #     "wind_supply": wind_supply,
+    #     "plant_supply": plant_supply,
+    #     "load_demand": load_demand,
+    #     "cleared_demand": cleared_demand
+    # }
+
+    display(f"Total wind supply = {sum(wind_supply.values()):.2f} MW")
+    display(f"Total conventional plant supply = {sum(plant_supply.values()):.2f} MW")
+    display(f"Given system demand for hour {hour} is {demand:.2f}")
+    display(f"The sum of demand at all nodes is {sum(load_demand.values()):.2f}")
+    display(f"The total cleared demand is {sum(cleared_demand.values()):.2f}")
+
+def extract_wind_result(model):
+    wind_supply = pd.DataFrame({
+        "wind_capacity": model.wind_capacity.extract_values(),
+        "wind_availability": model.wind_availability.extract_values(),
+        "wind_production": model.wind_production.get_values()
+    })
+
+    wind_supply['wind_available_output'] = wind_supply['wind_capacity'] * wind_supply['wind_availability']
+
+    return wind_supply
+
+def extract_plant_results(model):
+    plant_supply = pd.DataFrame({
+        "plant_supply": model.plant_production.get_values(),
+        "commitment": model.plant_commitment.get_values(),
+        "startup": model.plant_startup.get_values(),
+        "initial_status": model.plant_initial_status.extract_values(),
+        "offer_price": model.plant_day_ahead_offer_price.extract_values()
+    })
+
+    return plant_supply
+
+def extract_load_results(model):
+    cleared_demand = pd.DataFrame({
+        "cleared_demand": model.load_consumption.get_values()
+    })
+
+    return cleared_demand
