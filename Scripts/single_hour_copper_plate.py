@@ -29,7 +29,7 @@ def show_data():
 # Create data for demand bid price
 def set_demand_bid_price():
     rng = np.random.default_rng(42)
-    bid_price = rng.integers(200,500, (len(demand_data),))
+    bid_price = rng.integers(25,50, (len(demand_data),))
 
     demand_data['bid_price[$/MWh]'] = bid_price
 
@@ -62,6 +62,7 @@ def create_real_variable(index_set:pyo.Set):
 
 set_demand_bid_price()
 
+# MARK: Model Formulation
 def build_model(hour:int):
 
     demand = system_demand.loc[hour].item()
@@ -128,6 +129,8 @@ def build_model(hour:int):
 
     return model
 
+# MARK: Solver and Dual
+
 def solve_model(model, solver_name="cplex_direct", verbose=True):
     solver = SolverFactory(solver_name)
     results = solver.solve(model)
@@ -145,16 +148,29 @@ def get_dual(model):
 
     return dual_price
 
+# MARK: Evaluation Helper Functions  
+
+def get_plant_result(model):
+    return model.plant_production.get_values()
+
+def get_wind_result(model):
+    return model.wind_production.get_values()
+
+def get_load_result(model):
+    return model.load_consumption.get_values()
+
+# MARK: Result Evaluation
+
 def get_social_welfare(model, verbose=True):
     if verbose:
-        display(f"Social Welfare is: {model.social_welfare():.2f}")
+        display(f"Social Welfare is $: {model.social_welfare():.2f}")
 
     return model.social_welfare()
 
-
 def extract_single_hour_wind_result(model):
     wind_supply = pd.DataFrame({
-        "wind_production": get_wind_result(model),
+        "wind_dispatch": get_wind_result(model),
+        "offer_price": model.wind_production_cost.extract_values(),
         "wind_capacity": model.wind_capacity.extract_values(),
         "wind_availability": model.wind_availability.extract_values()
     })
@@ -165,7 +181,7 @@ def extract_single_hour_wind_result(model):
 
 def extract_single_hour_plant_results(model):
     plant_supply = pd.DataFrame({
-        "plant_supply": get_plant_result(model),
+        "plant_dispatch": get_plant_result(model),
         "offer_price": model.plant_day_ahead_offer_price.extract_values()
     })
 
@@ -177,15 +193,6 @@ def extract_single_hour_load_results(model):
     })
 
     return cleared_demand
-
-def get_plant_result(model):
-    return model.plant_production.get_values()
-
-def get_wind_result(model):
-    return model.wind_production.get_values()
-
-def get_load_result(model):
-    return model.load_consumption.get_values()
 
 def extract_all_hour_summary():
     plant_results = {}
