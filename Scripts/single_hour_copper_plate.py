@@ -201,7 +201,7 @@ def extract_all_hour_summary():
     clearing_price = {}
     social_welfare = {}
 
-    for hour in range(1,24):
+    for hour in range(1,25):
         model = build_model(hour)
         solve_model(model, verbose=False)
 
